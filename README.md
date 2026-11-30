@@ -130,3 +130,10 @@ src/server.ts       MCP tool definitions
 src/index.ts        Entry point: stdio or streamable HTTP
 test/               Tests that run against a fake Instapaper endpoint (no network)
 ```
+
+## Weekly reading feed
+
+`npm run feed -- picks.json [--history reading-feed/history.jsonl] [--dry-run]` saves a batch of picked articles
+(`[{ "url", "title?", "note?", "slot?" }]`) to Instapaper. It skips any URL already in the history file (ignoring
+`www`, fragments, tracking parameters and trailing slashes) and appends each URL it saves. A rejected login stops
+the run. The sources and rules the weekly picker follows are in [`reading-feed/sources.md`](reading-feed/sources.md).
