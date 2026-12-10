@@ -35,11 +35,21 @@ npm test
 | --- | --- | --- | --- |
 | `INSTAPAPER_USERNAME` | yes | | Your Instapaper email or username |
 | `INSTAPAPER_PASSWORD` | no | empty | Your Instapaper password (leave it unset if your account has none) |
+| `INSTAPAPER_ACCESS_TOKEN` | for read status | | API v2 token for `npm run read-status` |
 | `INSTAPAPER_BATCH_DELAY_MS` | no | `750` | Pause between saves in `save_articles` |
 | `MCP_TRANSPORT` | no | `stdio` | `stdio` or `http` (the `--stdio` / `--http` flags do the same) |
 | `PORT` / `HOST` | no | `3000` / `127.0.0.1` | Where the HTTP server listens (or use `--port` / `--host`) |
 | `MCP_AUTH_TOKEN` | for HTTP | | Bearer token clients must send. The HTTP server won't start without it. |
 | `MCP_ALLOW_NO_AUTH` | no | | Set to `1` to run HTTP without a token, e.g. behind your own authenticating proxy |
+
+## Read status (API v2)
+
+`npm run read-status -- --history reading-feed/history.jsonl --out read-status.json` asks Instapaper which of the
+feed's articles have been read. It needs `INSTAPAPER_ACCESS_TOKEN`: register an app at
+https://www.instapaper.com/developers/applications/create and press **Generate access token** (free, own account only).
+
+Each history entry gets a status: `read` (archived, for example from the Kobo, or at least 90% through), `started`,
+`unread`, or `removed` (no longer in Instapaper). It only reads; it never changes anything in the account.
 
 ## Claude Desktop (stdio)
 
