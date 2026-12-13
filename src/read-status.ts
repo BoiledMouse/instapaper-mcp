@@ -16,6 +16,9 @@ export interface Bookmark {
   title: string | null;
   archived: boolean;
   liked: boolean;
+  author?: string | null;
+  /** When it was saved, Unix seconds. */
+  time?: number;
   progress: { percentage: number; timestamp: number };
 }
 
@@ -26,12 +29,39 @@ export interface ItemStatus extends HistoryEntry {
   /** 0–1, or null when the article is no longer in Instapaper. */
   progress: number | null;
   archived: boolean;
+  /** Ken tapped like (heart) on it, in Instapaper or on the Kobo. */
+  liked: boolean;
+  /** Byline as Instapaper parsed it, tidied by cleanAuthor; null if none. */
+  author: string | null;
+}
+
+/** A bookmark that isn't in the feed's history (Ken saved it himself). */
+export interface OtherItem {
+  url: string;
+  title: string | null;
+  author: string | null;
+  status: ReadState;
+  liked: boolean;
+  /** When it was saved, as an ISO date (YYYY-MM-DD), or null. */
+  saved: string | null;
 }
 
 export interface StatusReport {
   checked_at: string;
   read_threshold: number;
   items: ItemStatus[];
+  /** Bookmarks not sent by the feed, so the reading log can include them too. */
+  others: OtherItem[];
+}
+
+/**
+ * Instapaper bylines sometimes carry the magazine and word count, e.g.
+ * "J.R. Dawson in Uncanny Magazine Issue Sixty-Two | 4622 Words". Keep just the name.
+ */
+export function cleanAuthor(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const name = raw.split(" | ")[0].replace(/\s+in\s+.*\b(Magazine|Issue)\b.*$/i, "").trim();
+  return name || null;
 }
 
 export function accessTokenFromEnv(env: NodeJS.ProcessEnv = process.env): string {
@@ -113,7 +143,20 @@ export function buildReport(
       status: classify(b, threshold),
       progress: b ? b.progress.percentage : null,
       archived: b?.archived ?? false,
+      liked: b?.liked ?? false,
+      author: cleanAuthor(b?.author),
     };
   });
-  return { checked_at: now.toISOString(), read_threshold: threshold, items };
+  const sent = new Set(history.map((h) => normalizeUrl(h.url)));
+  const others = bookmarks
+    .filter((b) => b.url && !sent.has(normalizeUrl(b.url)))
+    .map((b): OtherItem => ({
+      url: b.url!,
+      title: b.title,
+      author: cleanAuthor(b.author),
+      status: classify(b, threshold),
+      liked: b.liked,
+      saved: typeof b.time === "number" ? new Date(b.time * 1000).toISOString().slice(0, 10) : null,
+    }));
+  return { checked_at: now.toISOString(), read_threshold: threshold, items, others };
 }
