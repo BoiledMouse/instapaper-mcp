@@ -17,6 +17,10 @@ export interface Bookmark {
   archived: boolean;
   liked: boolean;
   author?: string | null;
+  description?: string | null;
+  /** 0 is an article; other values are emails, videos, PDFs and so on. */
+  category?: number;
+  private_source?: string | null;
   /** When it was saved, Unix seconds. */
   time?: number;
   progress: { percentage: number; timestamp: number };

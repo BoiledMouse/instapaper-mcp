@@ -35,7 +35,7 @@ npm test
 | --- | --- | --- | --- |
 | `INSTAPAPER_USERNAME` | yes | | Your Instapaper email or username |
 | `INSTAPAPER_PASSWORD` | no | empty | Your Instapaper password (leave it unset if your account has none) |
-| `INSTAPAPER_ACCESS_TOKEN` | for read status | | API v2 token for `npm run read-status` |
+| `INSTAPAPER_ACCESS_TOKEN` | for read status and images | | API v2 token for `npm run read-status` and `npm run fix-images` |
 | `INSTAPAPER_BATCH_DELAY_MS` | no | `750` | Pause between saves in `save_articles` |
 | `MCP_TRANSPORT` | no | `stdio` | `stdio` or `http` (the `--stdio` / `--http` flags do the same) |
 | `PORT` / `HOST` | no | `3000` / `127.0.0.1` | Where the HTTP server listens (or use `--port` / `--host`) |
@@ -50,6 +50,14 @@ https://www.instapaper.com/developers/applications/create and press **Generate a
 
 Each history entry gets a status: `read` (archived, for example from the Kobo, or at least 90% through), `started`,
 `unread`, or `removed` (no longer in Instapaper). It only reads; it never changes anything in the account.
+
+## Images on a Kobo
+
+Kobo's article reader only shows JPEG images; WebP, PNG and the rest appear as a broken image icon.
+`npm run fix-images` (add `-- --dry-run` to only look) goes through the unread articles in Instapaper, points any
+non-JPEG image at [wsrv.nl](https://wsrv.nl), a free proxy that converts images to JPEG, and saves the article again
+under the same URL. That moves a fixed article to the top of the list. The proxy only sees the image's public address.
+It needs `INSTAPAPER_ACCESS_TOKEN`. `npm run feed` does the same after saving, when the token is set.
 
 ## Claude Desktop (stdio)
 

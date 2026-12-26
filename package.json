@@ -9,7 +9,8 @@
     "start:http": "node dist/index.js --http",
     "feed": "node dist/feed-cli.js",
     "test": "npm run build && node --test test/*.test.js",
-    "read-status": "node dist/read-status-cli.js"
+    "read-status": "node dist/read-status-cli.js",
+    "fix-images": "node dist/fix-images-cli.js"
   },
   "author": "",
   "license": "MIT",

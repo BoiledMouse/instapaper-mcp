@@ -6,6 +6,8 @@
 import { readFileSync } from "node:fs";
 import { InstapaperClient, credentialsFromEnv } from "./instapaper.js";
 import { runFeed, type Pick } from "./feed.js";
+import { InstapaperApiClient, accessTokenFromEnv } from "./read-status.js";
+import { describeOutcome, fixImages } from "./images.js";
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
@@ -37,6 +39,17 @@ for (const o of outcomes) {
   else {
     failed++;
     console.log(`FAILED   ${label}: ${o.result.ok ? "" : o.result.message}`);
+  }
+}
+
+// The articles are saved by now, so an image problem is reported but doesn't fail the run.
+if (outcomes.some((o) => o.status === "saved")) {
+  try {
+    const token = accessTokenFromEnv();
+    const unread = await new InstapaperApiClient(token).listSection("home");
+    for (const o of await fixImages(unread, { token })) console.log(describeOutcome(o));
+  } catch (err) {
+    console.log(`images NOT CHECKED: ${(err as Error).message}`);
   }
 }
 process.exit(failed ? 1 : 0);
