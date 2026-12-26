@@ -128,8 +128,10 @@ export async function fixImages(bookmarks: Bookmark[], opts: FixOptions): Promis
     if (!dryRun) {
       const title = encodeText(bookmark.title ?? "");
       // Instapaper parses this again. As a bare fragment it can lose headings; as a whole page it doesn't.
+      // The author tag keeps the byline, which re-parsing would otherwise drop.
+      const author = bookmark.author ? `<meta name="author" content="${encodeText(bookmark.author)}">` : "";
       const content =
-        `<!DOCTYPE html><html><head><title>${title}</title></head><body><article><h1>${title}</h1>` +
+        `<!DOCTYPE html><html><head><title>${title}</title>${author}</head><body><article><h1>${title}</h1>` +
         `${rewriteImages(body, replacements)}</article></body></html>`;
       const res = await fetchImpl(`${baseUrl}/bookmarks`, {
         method: "POST",

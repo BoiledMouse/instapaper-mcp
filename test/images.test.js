@@ -55,15 +55,15 @@ test("planReplacements goes by the served type and host, and only swaps images t
   assert.deepEqual(plan.unconverted, ["https://x.com/blocked.png"]);
 });
 
-test("fixImages re-saves only articles that need it, keeping title and note", async () => {
+test("fixImages re-saves only articles that need it, keeping title, note and author", async () => {
   const { saves, opts } = fake({ 1: { html: '<img src="https://ok.com/a.jpg"/>' }, 2: { html: BODY, slow: true } });
-  const out = await fixImages([bm(2), bm(1), bm(3, { archived: true }), bm(4, { category: 2 })], opts);
+  const out = await fixImages([bm(2, { author: "Ann \"A\" B" }), bm(1), bm(3, { archived: true }), bm(4, { category: 2 })], opts);
   assert.deepEqual(out.map((o) => [o.bookmark.id, o.status]), [[1, "ok"], [2, "fixed"]]);
   assert.equal(saves.length, 1);
   assert.equal(saves[0].url, "https://site/2");
   assert.equal(saves[0].title, "T & 2");
   assert.equal(saves[0].description, "note");
-  assert.match(saves[0].content, /<title>T &amp; 2<\/title>.*<p>Hi<\/p>.*wsrv\.nl/);
+  assert.match(saves[0].content, /<title>T &amp; 2<\/title><meta name="author" content="Ann &quot;A&quot; B">.*<p>Hi<\/p>.*wsrv\.nl/);
 });
 
 test("fixImages dry run saves nothing, and one bad article doesn't stop the rest", async () => {
