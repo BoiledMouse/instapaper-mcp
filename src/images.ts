@@ -1,19 +1,17 @@
 /**
- * Makes article images readable on a Kobo. Kobo's article reader only shows JPEGs and draws a
- * "broken image" icon for anything else (WebP, PNG, GIF, SVG, AVIF). This reads Instapaper's parsed
- * copy of each unread article, points the non-JPEG images at a free image proxy that returns JPEG,
- * and saves the article again with that content. The text is unchanged.
+ * Makes article pictures show on a Kobo. In an Instapaper article with two or more <img> tags the
+ * Kobo shows none of them, whatever their format or host; with exactly one it works (tested on a
+ * Kobo in December 2026). So this keeps one picture in each unread article and turns the others
+ * into "Picture 2" links at the same spot, which open in the Kobo's browser. The text is unchanged.
  */
 import { INSTAPAPER_API_V2, type Bookmark } from "./read-status.js";
 
-const JPEG_PROXY = "https://wsrv.nl/";
-/** Asks for WebP on purpose, so hosts that pick the format per device are caught and pinned to JPEG. */
-const IMAGE_ACCEPT = "image/avif,image/webp,*/*;q=0.8";
+/** Pictures smaller than this are probably icons or logos, so they're not the one to keep. */
+const MIN_KEEP_BYTES = 5_000;
 
 export type FixOutcome =
-  | { bookmark: Bookmark; status: "fixed"; converted: number; unconverted: string[] }
+  | { bookmark: Bookmark; status: "fixed"; linked: number }
   | { bookmark: Bookmark; status: "ok" }
-  | { bookmark: Bookmark; status: "unfixable"; unconverted: string[] }
   | { bookmark: Bookmark; status: "failed"; message: string };
 
 export interface FixOptions {
@@ -31,79 +29,63 @@ const decodeAttr = (s: string) =>
 const encodeText = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-const IMG_SRC = /(<img\b[^>]*?\ssrc=")([^"]*)(")/gi;
+const IMG = /<img\b[^>]*>/gi;
+const attr = (tag: string, name: string) => {
+  const m = new RegExp(`\\s${name}="([^"]*)"`, "i").exec(tag);
+  return m ? decodeAttr(m[1]).trim() : "";
+};
 
-export function jpegUrl(src: string): string {
-  return `${JPEG_PROXY}?url=${encodeURIComponent(src)}&w=1200&we&bg=white&output=jpg&q=85`;
+/** The address of each picture in an article body, in order ("" for an <img> without one). */
+export function imageSources(body: string): string[] {
+  return [...body.matchAll(IMG)].map((m) => attr(m[0], "src"));
 }
 
-/** Distinct http(s) image URLs in an article body. */
-export function imageUrls(body: string): string[] {
-  const urls = [...body.matchAll(IMG_SRC)].map((m) => decodeAttr(m[2]));
-  return [...new Set(urls)].filter((u) => /^https?:\/\//i.test(u));
-}
-
-export function rewriteImages(body: string, replacements: Map<string, string>): string {
-  return body.replace(IMG_SRC, (whole, before: string, src: string, after: string) => {
-    const to = replacements.get(decodeAttr(src));
-    return to ? before + encodeText(to) + after : whole;
-  });
-}
-
-async function contentType(url: string, fetchImpl: typeof fetch): Promise<string | null> {
-  try {
-    const res = await fetchImpl(url, {
-      headers: { Accept: IMAGE_ACCEPT, "User-Agent": "Mozilla/5.0" },
-      signal: AbortSignal.timeout(30_000),
-    });
-    await res.body?.cancel();
-    return res.ok ? (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase() : null;
-  } catch {
-    return null;
-  }
-}
-
-const isJpeg = (type: string | null) => type === "image/jpeg" || type === "image/jpg";
-
-/** Runs `fn` over the items six at a time, keeping the results in order. */
-async function mapLimit<T, R>(items: T[], fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-  const worker = async () => {
-    for (let i = next++; i < items.length; i = next++) results[i] = await fn(items[i]);
-  };
-  await Promise.all(Array.from({ length: 6 }, worker));
-  return results;
-}
-
-/**
- * Finds which images need converting, and checks the proxy really returns a JPEG for each one.
- * Some hosts (Squarespace) answer the same address with JPEG one minute and WebP the next, so a
- * single non-JPEG image means every image from that host is converted.
- */
-export async function planReplacements(
-  urls: string[],
-  fetchImpl: typeof fetch = fetch,
-): Promise<{ replacements: Map<string, string>; unconverted: string[] }> {
-  const jpeg = await mapLimit(urls, async (url) => isJpeg(await contentType(url, fetchImpl)));
-  const badHosts = new Set(urls.filter((_, i) => !jpeg[i]).map((url) => new URL(url).host));
-  const suspects = urls.filter((url) => badHosts.has(new URL(url).host));
-
-  const replacements = new Map<string, string>();
-  const unconverted: string[] = [];
-  await mapLimit(suspects, async (url) => {
-    const proxied = jpegUrl(url);
-    // Second try: the proxy can time out the first time it meets a large image.
-    if (isJpeg(await contentType(proxied, fetchImpl)) || isJpeg(await contentType(proxied, fetchImpl))) {
-      replacements.set(url, proxied);
-    } else if (!jpeg[urls.indexOf(url)]) {
-      unconverted.push(url);
+/** Keeps the picture at index `keep` and replaces every other one with a numbered link to it. */
+export function linkOtherImages(body: string, keep: number): string {
+  let index = -1;
+  // A tag scan, so a picture that is already inside a link doesn't end up as a link within a link.
+  let openLink: string | null = null;
+  const out = body.replace(/<img\b[^>]*>|<a\b[^>]*>|<\/a\s*>/gi, (tag) => {
+    if (/^<a\b/i.test(tag)) return (openLink = tag);
+    if (/^<\/a/i.test(tag)) {
+      openLink = null;
+      return tag;
     }
+    index++;
+    if (index === keep) return tag;
+    const src = attr(tag, "src");
+    if (!/^https?:\/\//i.test(src)) return "";
+    const alt = attr(tag, "alt").slice(0, 120);
+    const label = encodeText(`Picture ${index + 1}${alt ? `: ${alt}` : ""}`);
+    const link = `<a href="${encodeText(src)}">[${label}]</a>`;
+    return openLink ? `</a>${link}${openLink}` : link;
   });
-  return { replacements, unconverted };
+  return out.replace(/<a\b[^>]*>\s*<\/a\s*>/gi, "");
 }
 
-/** Checks each article and re-saves the ones with images a Kobo can't show. Skips non-articles. */
+/** Picks the picture to keep: the first that loads and isn't icon-sized, else the first that loads. */
+export async function chooseImage(sources: string[], fetchImpl: typeof fetch = fetch): Promise<number> {
+  let firstLoading = -1;
+  for (const [i, src] of sources.entries()) {
+    if (!/^https?:\/\//i.test(src)) continue;
+    try {
+      const res = await fetchImpl(src, {
+        headers: { Accept: "image/*,*/*;q=0.8", "User-Agent": "Mozilla/5.0" },
+        signal: AbortSignal.timeout(20_000),
+      });
+      const bytes = (await res.arrayBuffer()).byteLength;
+      // JPEG, PNG and WebP are the formats seen working on a Kobo.
+      if (!res.ok || !/^image\/(jpe?g|png|webp)\b/i.test(res.headers.get("content-type") ?? "")) continue;
+      if (bytes >= MIN_KEEP_BYTES) return i;
+      if (firstLoading < 0) firstLoading = i;
+    } catch {
+      // Try the next picture.
+    }
+  }
+  return firstLoading < 0 ? 0 : firstLoading;
+}
+
+/** Checks each unread article and re-saves the ones with more than one picture. Skips non-articles. */
 export async function fixImages(bookmarks: Bookmark[], opts: FixOptions): Promise<FixOutcome[]> {
   const { token, dryRun = false, fetchImpl = fetch, baseUrl = INSTAPAPER_API_V2 } = opts;
   const { parseAttempts = 8, parseDelayMs = 3_000 } = opts;
@@ -123,8 +105,8 @@ export async function fixImages(bookmarks: Bookmark[], opts: FixOptions): Promis
 
   const fixOne = async (bookmark: Bookmark): Promise<FixOutcome> => {
     const body = await parsedBody(bookmark.id);
-    const { replacements, unconverted } = await planReplacements(imageUrls(body), fetchImpl);
-    if (!replacements.size) return unconverted.length ? { bookmark, status: "unfixable", unconverted } : { bookmark, status: "ok" };
+    const sources = imageSources(body);
+    if (sources.length < 2) return { bookmark, status: "ok" };
     if (!dryRun) {
       const title = encodeText(bookmark.title ?? "");
       // Instapaper parses this again. As a bare fragment it can lose headings; as a whole page it doesn't.
@@ -132,7 +114,7 @@ export async function fixImages(bookmarks: Bookmark[], opts: FixOptions): Promis
       const author = bookmark.author ? `<meta name="author" content="${encodeText(bookmark.author)}">` : "";
       const content =
         `<!DOCTYPE html><html><head><title>${title}</title>${author}</head><body><article><h1>${title}</h1>` +
-        `${rewriteImages(body, replacements)}</article></body></html>`;
+        `${linkOtherImages(body, await chooseImage(sources, fetchImpl))}</article></body></html>`;
       const res = await fetchImpl(`${baseUrl}/bookmarks`, {
         method: "POST",
         headers,
@@ -148,7 +130,7 @@ export async function fixImages(bookmarks: Bookmark[], opts: FixOptions): Promis
       });
       if (!res.ok) throw new Error(`Instapaper returned ${res.status} when re-saving it`);
     }
-    return { bookmark, status: "fixed", converted: replacements.size, unconverted };
+    return { bookmark, status: "fixed", linked: sources.length - 1 };
   };
 
   const outcomes: FixOutcome[] = [];
@@ -168,9 +150,7 @@ export async function fixImages(bookmarks: Bookmark[], opts: FixOptions): Promis
 
 export function describeOutcome(o: FixOutcome, dryRun = false): string {
   const label = o.bookmark.title ?? o.bookmark.url;
-  const left = "unconverted" in o && o.unconverted.length ? `, ${o.unconverted.length} could not be converted` : "";
   if (o.status === "ok") return `images ok     ${label}`;
   if (o.status === "failed") return `images FAILED ${label}: ${o.message}`;
-  if (o.status === "unfixable") return `images left   ${label}${left}`;
-  return `images ${dryRun ? "to fix" : "fixed "} ${label} (${o.converted} to JPEG${left})`;
+  return `images ${dryRun ? "to fix" : "fixed "} ${label} (1 picture kept, ${o.linked} turned into links)`;
 }

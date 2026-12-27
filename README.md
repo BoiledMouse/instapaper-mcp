@@ -53,10 +53,10 @@ Each history entry gets a status: `read` (archived, for example from the Kobo, o
 
 ## Images on a Kobo
 
-Kobo's article reader only shows JPEG images; WebP, PNG and the rest appear as a broken image icon.
-`npm run fix-images` (add `-- --dry-run` to only look) goes through the unread articles in Instapaper, points any
-non-JPEG image at [wsrv.nl](https://wsrv.nl), a free proxy that converts images to JPEG, and saves the article again
-under the same URL. That moves a fixed article to the top of the list. The proxy only sees the image's public address.
+In an Instapaper article with two or more pictures, a Kobo shows none of them; with one picture it works.
+`npm run fix-images` (add `-- --dry-run` to only look) goes through the unread articles in Instapaper. Where there are
+several pictures it keeps one, turns the rest into links in the same place ("[Picture 2]", which opens in the Kobo's
+browser over Wi-Fi), and saves the article again under the same URL. That moves a fixed article to the top of the list.
 It needs `INSTAPAPER_ACCESS_TOKEN`. `npm run feed` does the same after saving, when the token is set.
 
 ## Claude Desktop (stdio)

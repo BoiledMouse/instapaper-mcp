@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Usage: node dist/fix-images-cli.js [--dry-run]
- * Needs INSTAPAPER_ACCESS_TOKEN. Makes the images in every unread article readable on a Kobo.
+ * Needs INSTAPAPER_ACCESS_TOKEN. Makes the pictures in every unread article show on a Kobo.
  */
 import { InstapaperApiClient, accessTokenFromEnv } from "./read-status.js";
 import { describeOutcome, fixImages } from "./images.js";
